@@ -1,6 +1,8 @@
 import userModel from "../models/user.modules.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import blacklistTokenModel from "../models/blacklistToken.js";
+import { subscribeToQueue } from "../service/rabbit.js";
 
 
 export const registerUser = async (req, res) => {
@@ -15,7 +17,7 @@ export const registerUser = async (req, res) => {
         await newUser.save();
         const token = jwt.sign({ id: newUser._id }, process.env.JWT_SECRET, { expiresIn: "1h" });
         res.cookie("token", token, { httpOnly: true });
-        res.status(201).json({ message: "User registered successfully" });
+        res.status(201).json({ message: "User registered successfully", user: newUser, token: token });
     } catch (error) {
         res.status(500).json({ message: "Error registering user" });
     }
@@ -34,7 +36,7 @@ export const loginUser = async (req, res) => {
         }
         const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: "1h" });
         res.cookie("token", token, { httpOnly: true });
-        res.status(200).json({ message: "User logged in successfully" });
+        res.status(200).json({ message: "User logged in successfully", user: user, token: token });
     } catch (error) {
         res.status(500).json({ message: "Error logging in user" });
     }
@@ -43,11 +45,14 @@ export const loginUser = async (req, res) => {
 export const logoutUser = async (req, res) => {
     try {
         const token = req.cookies.token;
+        if (!token) {
+            return res.status(400).json({ message: "No token provided" });
+        }
         await blacklistTokenModel.create({ token });
         res.clearCookie("token");
         res.status(200).json({ message: "User logged out successfully" });
     } catch (error) {
-        res.status(500).json({ message: "Error logging out user" });
+        res.status(500).json({ message: "Error logging out user", error: error.message });
     }
 }
 
@@ -59,3 +64,4 @@ export const profile = async (req, res) => {
         res.status(500).json({ message: "Error fetching user profile" });
     }
 }
+
